@@ -1,33 +1,113 @@
-name: Build iOS Dylib
+#import <UIKit/UIKit.h>
 
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'MangoAnimeWelcome.m'
+@interface MangoWelcomeCardView : NSObject
++ (void)presentCard;
++ (void)dismissCard:(id)sender;
+@end
 
-jobs:
-  build:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
+static UIView *gMangoOverlayView = nil;
 
-      - name: Compile arm64 dylib
-        run: |
-          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-          clang -arch arm64 \
-            -isysroot "$SDK_PATH" \
-            -miphoneos-version-min=15.0 \
-            -fobjc-arc \
-            -dynamiclib \
-            -framework UIKit \
-            -framework CoreGraphics \
-            MangoAnimeWelcome.m \
-            -o MangoAnimeWelcome.dylib
-          codesign -f -s - MangoAnimeWelcome.dylib
+@implementation MangoWelcomeCardView
 
-      - name: Upload dylib artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: MangoAnimeWelcome-dylib
-          path: MangoAnimeWelcome.dylib
++ (UIViewController *)currentTopViewController {
+    UIWindow *targetWindow = nil;
+
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]] &&
+            scene.activationState == UISceneActivationStateForegroundActive) {
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            for (UIWindow *window in windowScene.windows) {
+                if (window.isKeyWindow) {
+                    targetWindow = window;
+                    break;
+                }
+            }
+            if (!targetWindow && windowScene.windows.count > 0) {
+                targetWindow = windowScene.windows.firstObject;
+            }
+            if (targetWindow) break;
+        }
+    }
+
+    UIViewController *top = targetWindow.rootViewController;
+    while (top.presentedViewController) {
+        top = top.presentedViewController;
+    }
+
+    if ([top isKindOfClass:[UINavigationController class]]) {
+        top = ((UINavigationController *)top).visibleViewController ?: top;
+    } else if ([top isKindOfClass:[UITabBarController class]]) {
+        UITabBarController *tab = (UITabBarController *)top;
+        top = tab.selectedViewController ?: top;
+        if ([top isKindOfClass:[UINavigationController class]]) {
+            top = ((UINavigationController *)top).visibleViewController ?: top;
+        }
+    }
+    return top;
+}
+
++ (UIImage *)renderAnimeMangoBadgeWithSize:(CGSize)size {
+    UIGraphicsBeginImageContextWithOptions(size, NO, 0.0);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+
+    CGFloat w = size.width;
+    CGFloat h = size.height;
+
+    // Anime csillagok és ragyogás
+    CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:1.0 green:0.76 blue:0.18 alpha:0.95].CGColor);
+    CGPoint sparkleCenters[3] = {
+        CGPointMake(w * 0.14, h * 0.25),
+        CGPointMake(w * 0.86, h * 0.22),
+        CGPointMake(w * 0.85, h * 0.68)
+    };
+    CGFloat sparkleRadii[3] = {6.5, 8.0, 5.5};
+
+    for (int i = 0; i < 3; i++) {
+        CGFloat x = sparkleCenters[i].x;
+        CGFloat y = sparkleCenters[i].y;
+        CGFloat r = sparkleRadii[i];
+        UIBezierPath *sparkle = [UIBezierPath bezierPath];
+        [sparkle moveToPoint:CGPointMake(x, y - r)];
+        [sparkle addQuadCurveToPoint:CGPointMake(x + r, y) controlPoint:CGPointMake(x, y)];
+        [sparkle addQuadCurveToPoint:CGPointMake(x, y + r) controlPoint:CGPointMake(x, y)];
+        [sparkle addQuadCurveToPoint:CGPointMake(x - r, y) controlPoint:CGPointMake(x, y)];
+        [sparkle addQuadCurveToPoint:CGPointMake(x, y - r) controlPoint:CGPointMake(x, y)];
+        [sparkle closePath];
+        [sparkle fill];
+    }
+
+    // Mangó test színátmenettel (sárga -> narancs -> korall)
+    CGRect mangoBounds = CGRectMake(w * 0.26, h * 0.22, w * 0.48, h * 0.65);
+    UIBezierPath *mangoShape = [UIBezierPath bezierPathWithRoundedRect:mangoBounds
+                                                        cornerRadius:mangoBounds.size.width * 0.48];
+
+    CGContextSaveGState(ctx);
+    [mangoShape addClip];
+
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    NSArray *gradientColors = @[
+        (__bridge id)[UIColor colorWithRed:1.0 green:0.88 blue:0.25 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:1.0 green:0.55 blue:0.12 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.96 green:0.30 blue:0.24 alpha:1.0].CGColor
+    ];
+    CGFloat stops[3] = {0.0, 0.62, 1.0};
+    CGGradientRef gradient = CGGradientCreateWithColors(colorSpace, (__bridge CFArrayRef)gradientColors, stops);
+    CGContextDrawLinearGradient(ctx,
+                                gradient,
+                                CGPointMake(CGRectGetMidX(mangoBounds), CGRectGetMinY(mangoBounds)),
+                                CGPointMake(CGRectGetMidX(mangoBounds), CGRectGetMaxY(mangoBounds)),
+                                0);
+    CGGradientRelease(gradient);
+    CGColorSpaceRelease(colorSpace);
+    CGContextRestoreGState(ctx);
+
+    // Finom körvonal
+    mangoShape.lineWidth = 2.0;
+    [[UIColor colorWithRed:0.42 green:0.16 blue:0.05 alpha:0.88] setStroke];
+    [mangoShape stroke];
+
+    // Levél a mangó tetején
+    UIBezierPath *leafPath = [UIBezierPath bezierPath];
+    [leafPath moveToPoint:CGPointMake(w * 0.50, h * 0.23)];
+    [leafPath addCurveToPoint:CGPointMake(w * 0.77, h * 0.08)
+               controlPoint1:CGPointMake(w * 0.58, h * 0.07)
