@@ -1,0 +1,33 @@
+name: Build iOS Dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'MangoAnimeWelcome.m'
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile arm64 dylib
+        run: |
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang -arch arm64 \
+            -isysroot "$SDK_PATH" \
+            -miphoneos-version-min=15.0 \
+            -fobjc-arc \
+            -dynamiclib \
+            -framework UIKit \
+            -framework CoreGraphics \
+            MangoAnimeWelcome.m \
+            -o MangoAnimeWelcome.dylib
+          codesign -f -s - MangoAnimeWelcome.dylib
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MangoAnimeWelcome-dylib
+          path: MangoAnimeWelcome.dylib
