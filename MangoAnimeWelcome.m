@@ -113,7 +113,7 @@ static UIView *gMangoOverlay = nil;
     CGFloat h = 300.0;
 
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, w, h)];
-    card.center = CGPointMake(host.bounds.midX, host.bounds.midY);
+    card.center = CGPointMake(CGRectGetMidX(host.bounds), CGRectGetMidY(host.bounds));
     card.backgroundColor = [UIColor colorWithRed:1.0 green:0.97 blue:0.91 alpha:1.0];
     card.layer.cornerRadius = 20.0;
     card.layer.borderWidth = 2.0;
